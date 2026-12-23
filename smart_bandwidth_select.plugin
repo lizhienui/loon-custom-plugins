@@ -1,0 +1,7 @@
+#!name=智能带宽选路 (Smart-Lite)
+#!desc=每 15 分钟对「智能选路」候选节点进行真实下载测速，按真实带宽自动切换最快节点（20% 防抖）
+#!author=Local
+#!system=ios
+
+[Script]
+cron "*/15 * * * *" script-path=https://raw.githubusercontent.com/lizhienui/loon-custom-plugins/main/smart_bandwidth_select.js, timeout=45, tag=智能带宽选路
