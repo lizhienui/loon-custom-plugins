@@ -6,13 +6,14 @@
 
 const GROUP = "智能选路";
 const NODES = [
-  "🇭🇰香港高速02|BGP|CMCU",
+  "🐬 香港B",
+  "🦁 新加坡A",
+  "🌸 日本D",
   "🇭🇰香港高速04|BGP|CMCU",
   "🇭🇰香港高速05|BGP|CMCU",
   "🇯🇵日本高速05|BGP|CUCM",
   "🇯🇵日本高速03|BGP|CUCM",
-  "🦁 新加坡A",
-  "🌸 日本D"
+  "🇸🇬新加坡高速01|BGP|CTCUCM"
 ];
 const TEST_URL = "https://speed.cloudflare.com/__down?bytes=256000";
 const TEST_BYTES = 256000;
