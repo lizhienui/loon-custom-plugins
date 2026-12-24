@@ -13,7 +13,10 @@ const NODES = [
   "🇭🇰香港高速05|BGP|CMCU",
   "🇯🇵日本高速05|BGP|CUCM",
   "🇯🇵日本高速03|BGP|CUCM",
-  "🇸🇬新加坡高速01|BGP|CTCUCM"
+  "🇸🇬新加坡高速01|BGP|CTCUCM",
+  "🇭🇰 HK06",
+  "🇭🇰 HK08",
+  "🇸🇬 SG03"
 ];
 const TEST_URL = "https://speed.cloudflare.com/__down?bytes=256000";
 const TEST_BYTES = 256000;
