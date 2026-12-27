@@ -1,64 +1,62 @@
 /**
- * Loon 全地区智能带宽选路脚本 (Smart-Lite v2)
- * 每 20 分钟对 香港 / 日本 / 台湾 / 新加坡 / 美国 主力节点进行真实下载测速 (256KB)，
- * 按真实下载带宽 (Mbps) 自动将 5 个地区组与「智能选路」分别切换至各自最快节点（20% 防抖）。
+ * Loon 全地区智能带宽选路脚本 (Smart-Lite v3)
+ * 每 20 分钟对 香港 / 日本 / 台湾 / 新加坡 / 美国 实测主力节点进行 1.5MB 单线程持续下载测速，
+ * 避免小包握手误差与并发抢带宽，按真实持续吞吐 (Mbps) 自动切换 5 个地区组与「智能选路」（15% 防抖）。
  */
 
 const GROUPS = {
   "香港🇭🇰": [
-    "🇭🇰 HK01 0.20x",
     "🇭🇰 HK06",
+    "🇭🇰 HK12 2.00x",
+    "🇭🇰 HK10 2.00x",
     "🇭🇰 HK08",
-    "🐬 香港B",
     "🇭🇰香港高速04|BGP|CMCU"
   ],
   "日本🇯🇵": [
-    "🇯🇵 JP01 0.20x",
+    "🇯🇵日本高速05|BGP|CUCM",
+    "🇯🇵日本高速03|BGP|CUCM",
+    "🇯🇵日本高速01|BGP|CUCM",
     "🇯🇵 JP03",
-    "🌸 日本D",
-    "🌸 日本E » Arteria家宽",
-    "🇯🇵日本高速05|BGP|CUCM"
+    "🌸 日本E » Arteria家宽"
   ],
   "台湾🇨🇳": [
+    "🇨🇳 TW05 2.00x",
     "🇨🇳 TW01 0.20x",
     "🇨🇳 TW03",
-    "🍍 台湾B",
     "🇨🇳台湾高速01|BGP|流媒体"
   ],
   "新加坡🇸🇬": [
-    "🇸🇬 SG01 0.20x",
-    "🇸🇬 SG03",
-    "🦁 新加坡A",
-    "🇸🇬新加坡高速01|BGP|CTCUCM"
+    "🦁 新加坡B",
+    "🇸🇬 SG06 2.00x",
+    "🇸🇬 SG05 2.00x",
+    "🇸🇬 SG01 0.20x"
   ],
   "美国🇺🇸": [
-    "🇺🇸 US01 0.20x",
+    "🇺🇸 US05 2.00x",
     "🇺🇸 US04",
     "🦅 美国A",
     "🇺🇸美国洛杉矶01|流媒体|0.01x"
   ]
 };
 
-// 「智能选路」直接复用上面已测出的亚洲主力节点结果，不额外消耗流量
+// 「智能选路」直接复用上面已测出的亚洲极速主力节点，不额外消耗流量
 const SMART_GROUP = "智能选路";
 const SMART_CANDIDATES = [
-  "🇭🇰 HK01 0.20x",
   "🇭🇰 HK06",
+  "🇭🇰 HK12 2.00x",
+  "🇭🇰 HK10 2.00x",
   "🇭🇰 HK08",
-  "🇸🇬 SG03",
-  "🐬 香港B",
-  "🦁 新加坡A",
-  "🌸 日本D",
   "🇭🇰香港高速04|BGP|CMCU",
   "🇯🇵日本高速05|BGP|CUCM",
-  "🇸🇬新加坡高速01|BGP|CTCUCM"
+  "🇯🇵日本高速03|BGP|CUCM",
+  "🦁 新加坡B",
+  "🇸🇬 SG06 2.00x"
 ];
 
-const TEST_URL = "https://speed.cloudflare.com/__down?bytes=256000";
-const TEST_BYTES = 256000;
+const TEST_URL = "https://speed.cloudflare.com/__down?bytes=1500000";
+const TEST_BYTES = 1500000;
 const NODE_TIMEOUT_MS = 4500;
-const CONCURRENCY = 2;
-const SWITCH_MARGIN = 1.20;
+const SWITCH_MARGIN = 1.15;
 
 function testNode(node) {
   return new Promise((resolve) => {
@@ -87,20 +85,11 @@ function testNode(node) {
   });
 }
 
-async function runPool(nodes, concurrency) {
+async function runSerial(nodes) {
   const map = {};
-  let idx = 0;
-  async function worker() {
-    while (idx < nodes.length) {
-      const node = nodes[idx++];
-      map[node] = await testNode(node);
-    }
+  for (const node of nodes) {
+    map[node] = await testNode(node);
   }
-  const workers = [];
-  for (let i = 0; i < Math.min(concurrency, nodes.length); i++) {
-    workers.push(worker());
-  }
-  await Promise.all(workers);
   return map;
 }
 
@@ -128,7 +117,7 @@ function selectBestForGroup(groupName, candidates, resultMap) {
       console.log(`[SmartSelect] ${groupName}: 已是最优 ${best.node} (${best.mbps}Mbps) | Top: ${top3}`);
     }
   } else {
-    console.log(`[SmartSelect] ${groupName}: 保持 ${current} (${curStat.mbps}Mbps)，最优 ${best.node} (${best.mbps}Mbps) 未超 20% 阈值`);
+    console.log(`[SmartSelect] ${groupName}: 保持 ${current} (${curStat.mbps}Mbps)，最优 ${best.node} (${best.mbps}Mbps) 未超 15% 阈值`);
   }
 }
 
@@ -137,7 +126,7 @@ function selectBestForGroup(groupName, candidates, resultMap) {
     const uniqueNodes = Array.from(
       new Set([...Object.values(GROUPS).flat(), ...SMART_CANDIDATES])
     );
-    const resultMap = await runPool(uniqueNodes, CONCURRENCY);
+    const resultMap = await runSerial(uniqueNodes);
 
     for (const [groupName, candidates] of Object.entries(GROUPS)) {
       selectBestForGroup(groupName, candidates, resultMap);
