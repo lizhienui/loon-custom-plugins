@@ -1,12 +1,12 @@
 /**
- * bilibiliEx 扩展脚本：本地解锁 B 站个性装扮（主题皮肤 + 加载动画）
+ * bilibiliEx 扩展脚本：本地解锁 B 站个性装扮（独立皮肤 + 独立加载动画）
  * 适配 Loon 3.5.1+
  *
  * 原理：
  * 1. 拦截装扮商城套装详情接口 (/x/garb/v2/mall/suit/detail 或 /x/garb/mall/item/suit/v2)，
  *    自动提取其中的 skin / loading 资源并缓存到 $persistentStore。
  * 2. 拦截客户端皮肤下发接口 (/x/resource/show/skin)，
- *    将 data.user_equip（以及可选的 data.load_equip）替换为缓存或指定 item_id 的装扮数据。
+ *    分别替换 data.user_equip（皮肤）与 data.load_equip（加载动画），支持自由混搭。
  */
 
 const STORE_KEY = "BiliBiliEx.GarbSkin";
@@ -30,10 +30,21 @@ function getArgs() {
 		const text = $persistentStore.read(SETTINGS_KEY);
 		if (text) stored = JSON.parse(text) || {};
 	} catch (_) {}
+	const skinId =
+		"garbSkinId" in stored
+			? String(stored.garbSkinId || "").trim()
+			: "garbSuitId" in stored
+				? String(stored.garbSuitId || "").trim()
+				: String(raw["装扮套装ID"] || "").trim();
+	const loadingId =
+		"garbLoadingId" in stored
+			? String(stored.garbLoadingId || "").trim()
+			: String(raw["加载动画套装ID"] || "").trim();
 	return {
 		enable: "garbUnlock" in stored ? parseBool(stored.garbUnlock, true) : parseBool(raw["解锁个性装扮"], true),
 		autoCapture: "garbAutoCapture" in stored ? parseBool(stored.garbAutoCapture, true) : parseBool(raw["浏览自动切换装扮"], true),
-		suitId: "garbSuitId" in stored ? String(stored.garbSuitId || "").trim() : String(raw["装扮套装ID"] || "").trim(),
+		skinId,
+		loadingId,
 	};
 }
 
@@ -81,35 +92,44 @@ function buildLoadEquip(loadingItem) {
 	};
 }
 
-function extractGarbFromSuitDetail(data) {
-	if (!data || typeof data !== "object") return null;
+function extractPartsFromSuitDetail(data) {
+	if (!data || typeof data !== "object") return { skin: null, loading: null };
 	const suitItems = data.suit_items || {};
 	const skinList = Array.isArray(suitItems.skin) ? suitItems.skin : [];
 	const loadingList = Array.isArray(suitItems.loading) ? suitItems.loading : [];
+	const suitId = String(data.item_id || "");
+	const suitName = data.name || "";
 
 	const userEquip = buildUserEquip(skinList[0]);
-	if (!userEquip) return null;
+	const loadEquip = buildLoadEquip(loadingList[0]);
 
 	return {
-		suitId: String(data.item_id || ""),
-		suitName: data.name || userEquip.name,
-		user_equip: userEquip,
-		load_equip: buildLoadEquip(loadingList[0]),
-		updatedAt: Date.now(),
+		skin: userEquip ? { suitId, suitName: suitName || userEquip.name, user_equip: userEquip } : null,
+		loading: loadEquip ? { suitId, suitName: suitName || loadEquip.name, load_equip: loadEquip } : null,
 	};
 }
 
-function readCachedGarb() {
+function readCache() {
 	try {
 		const text = $persistentStore.read(STORE_KEY);
-		return text ? JSON.parse(text) : null;
-	} catch (_) {
-		return null;
-	}
+		if (!text) return { skin: null, loading: null };
+		const obj = JSON.parse(text);
+		if (obj && (obj.skin || obj.loading)) {
+			return { skin: obj.skin || null, loading: obj.loading || null };
+		}
+		// 兼容旧版缓存格式
+		if (obj && obj.user_equip) {
+			return {
+				skin: { suitId: obj.suitId || "", suitName: obj.suitName || "", user_equip: obj.user_equip },
+				loading: obj.load_equip ? { suitId: obj.suitId || "", suitName: obj.suitName || "", load_equip: obj.load_equip } : null,
+			};
+		}
+	} catch (_) {}
+	return { skin: null, loading: null };
 }
 
-function saveCachedGarb(garb) {
-	$persistentStore.write(JSON.stringify(garb), STORE_KEY);
+function saveCache(cache) {
+	$persistentStore.write(JSON.stringify({ skin: cache.skin || null, loading: cache.loading || null, updatedAt: Date.now() }), STORE_KEY);
 }
 
 function fetchSuitById(suitId, cb) {
@@ -119,24 +139,20 @@ function fetchSuitById(suitId, cb) {
 		try {
 			const json = JSON.parse(data);
 			if (json && json.code === 0 && json.data) {
-				const garb = extractGarbFromSuitDetail(json.data);
-				if (garb) {
-					saveCachedGarb(garb);
-					return cb(garb);
-				}
+				return cb(extractPartsFromSuitDetail(json.data));
 			}
 		} catch (_) {}
 		cb(null);
 	});
 }
 
-function applyGarbToSkinResponse(bodyObj, garb) {
-	if (!bodyObj || typeof bodyObj !== "object" || !bodyObj.data || !garb) return bodyObj;
-	if (garb.user_equip) {
-		bodyObj.data.user_equip = garb.user_equip;
+function applyToSkinResponse(bodyObj, skinEntry, loadingEntry) {
+	if (!bodyObj || typeof bodyObj !== "object" || !bodyObj.data) return bodyObj;
+	if (skinEntry && skinEntry.user_equip) {
+		bodyObj.data.user_equip = skinEntry.user_equip;
 	}
-	if (garb.load_equip) {
-		bodyObj.data.load_equip = garb.load_equip;
+	if (loadingEntry && loadingEntry.load_equip) {
+		bodyObj.data.load_equip = loadingEntry.load_equip;
 	}
 	return bodyObj;
 }
@@ -163,16 +179,20 @@ function applyGarbToSkinResponse(bodyObj, garb) {
 		return;
 	}
 
-	// 1. 装扮商城套装详情页：捕获装扮数据
+	// 1. 装扮商城套装详情页：自动捕获皮肤与加载动画
 	if (/\/x\/garb\/(v2\/mall\/suit\/detail|mall\/item\/suit\/v2)/.test(url)) {
 		if (args.autoCapture && bodyObj && bodyObj.code === 0 && bodyObj.data) {
-			const garb = extractGarbFromSuitDetail(bodyObj.data);
-			if (garb) {
-				saveCachedGarb(garb);
+			const parts = extractPartsFromSuitDetail(bodyObj.data);
+			if (parts.skin || parts.loading) {
+				const cache = readCache();
+				if (parts.skin) cache.skin = parts.skin;
+				if (parts.loading) cache.loading = parts.loading;
+				saveCache(cache);
+				const label = [parts.skin ? "皮肤" : "", parts.loading ? "加载动画" : ""].filter(Boolean).join("+");
 				if (typeof $notification !== "undefined" && $notification.post) {
 					$notification.post(
 						"bilibiliEx 个性装扮",
-						`已捕获装扮：${garb.suitName}`,
+						`已捕获${label}：${bodyObj.data.name || ""}`,
 						"重启 B 站客户端即可生效"
 					);
 				}
@@ -182,28 +202,50 @@ function applyGarbToSkinResponse(bodyObj, garb) {
 		return;
 	}
 
-	// 2. 皮肤下发接口：注入已缓存或指定 ID 的装扮
+	// 2. 皮肤下发接口：分别解析并注入皮肤与加载动画
 	if (/\/x\/resource\/show\/skin/.test(url)) {
-		const cached = readCachedGarb();
+		const cache = readCache();
+		const needSkinFetch = Boolean(args.skinId && (!cache.skin || cache.skin.suitId !== args.skinId));
+		const needLoadingFetch = Boolean(args.loadingId && (!cache.loading || cache.loading.suitId !== args.loadingId));
 
-		if (args.suitId && (!cached || cached.suitId !== args.suitId)) {
-			fetchSuitById(args.suitId, (garb) => {
-				const target = garb || cached;
-				if (!target) {
-					$done({});
-					return;
-				}
-				applyGarbToSkinResponse(bodyObj, target);
-				$done({ body: JSON.stringify(bodyObj) });
-			});
-			return;
-		}
-
-		if (cached) {
-			applyGarbToSkinResponse(bodyObj, cached);
+		const finish = () => {
+			if (!cache.skin && !cache.loading) {
+				$done({});
+				return;
+			}
+			applyToSkinResponse(bodyObj, cache.skin, cache.loading);
 			$done({ body: JSON.stringify(bodyObj) });
+		};
+
+		if (!needSkinFetch && !needLoadingFetch) {
+			finish();
 			return;
 		}
+
+		let pending = (needSkinFetch ? 1 : 0) + (needLoadingFetch ? 1 : 0);
+		const onOneDone = () => {
+			pending -= 1;
+			if (pending <= 0) {
+				saveCache(cache);
+				finish();
+			}
+		};
+
+		if (needSkinFetch) {
+			fetchSuitById(args.skinId, (parts) => {
+				if (parts && parts.skin) cache.skin = parts.skin;
+				if (!args.loadingId && parts && parts.loading) cache.loading = parts.loading;
+				onOneDone();
+			});
+		}
+
+		if (needLoadingFetch) {
+			fetchSuitById(args.loadingId, (parts) => {
+				if (parts && parts.loading) cache.loading = parts.loading;
+				onOneDone();
+			});
+		}
+		return;
 	}
 
 	$done({});
