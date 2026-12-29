@@ -19,7 +19,8 @@ const ARGUMENT_NAMES = {
 	pcdnHost: "CDN主机名",
 	garbUnlock: "解锁个性装扮",
 	garbAutoCapture: "浏览自动切换装扮",
-	garbSuitId: "装扮套装ID",
+	garbSkinId: "装扮套装ID",
+	garbLoadingId: "加载动画套装ID",
 };
 function argumentValues() {
 	const values = {};
@@ -28,7 +29,7 @@ function argumentValues() {
 			const name = ARGUMENT_NAMES[key];
 			if (name in $argument) {
 				if (key === "pcdnHost" && typeof $argument[name] === "string") values[key] = parseInt($argument[name], 10);
-				else if (key === "garbSuitId") values[key] = String($argument[name] || "").trim();
+				else if (key === "garbSkinId" || key === "garbLoadingId") values[key] = String($argument[name] || "").trim();
 				else values[key] = $argument[name];
 			}
 		}
@@ -101,14 +102,32 @@ const GROUPS = [
 	},
 ];
 const GARB_STORE_KEY = "BiliBiliEx.GarbSkin";
-const GARB_PRESETS = [
+const GARB_SKIN_PRESETS = [
 	["", "留空（使用浏览捕获）"],
-	["53592", "崩坏：星穹铁道 (53592)"],
-	["2010", "明日方舟 (2010)"],
-	["33023", "永雏塔菲 (33023)"],
 	["5461", "嘉然今天吃什么 (5461)"],
+	["109357801", "幻想乡的日常 第1弹 (109357801)"],
+	["49680", "提摩西小队第二弹 (49680)"],
+	["50606", "铃芽之旅 (50606)"],
+	["50764", "有兽焉 (50764)"],
+	["33023", "永雏塔菲 (33023)"],
+	["38120", "永雏塔菲·1883 (38120)"],
+	["5359", "明日方舟·音律联觉 (5359)"],
+	["2010", "明日方舟 (2010)"],
+	["69686", "崩坏：星穹铁道-匹诺康尼 (69686)"],
+	["53592", "崩坏：星穹铁道 (53592)"],
 	["37670", "灵魂潮汐周年庆典 (37670)"],
-	["133545501", "麻薯小鸟 (133545501)"],
+];
+const GARB_LOADING_PRESETS = [
+	["", "留空（跟随皮肤/浏览捕获）"],
+	["109357801", "幻想乡的日常 第1弹 (109357801)"],
+	["49680", "提摩西小队第二弹 (49680)"],
+	["5327", "提摩西小队 (5327)"],
+	["5461", "嘉然今天吃什么 (5461)"],
+	["33023", "永雏塔菲 (33023)"],
+	["38120", "永雏塔菲·1883 (38120)"],
+	["5359", "明日方舟·音律联觉 (5359)"],
+	["69686", "崩坏：星穹铁道-匹诺康尼 (69686)"],
+	["37670", "灵魂潮汐周年庆典 (37670)"],
 ];
 const BOOL_ITEMS = GROUPS.flatMap(group => group.items);
 const BOTTOM_DEFAULT = ["home", "dynamic", "消息Bottom", "我的Bottom"];
@@ -120,7 +139,8 @@ function defaults() {
 	values.mineServices = [];
 	values.moreServices = null;
 	values.pcdnHost = 0;
-	values.garbSuitId = "";
+	values.garbSkinId = "";
+	values.garbLoadingId = "";
 	values.bottomTabs = [...BOTTOM_DEFAULT];
 	values.homeTabs = [...HOME_TAB_DEFAULT];
 	values.topMore = ["bilibili://main/top_category", "bilibili://search"];
@@ -142,7 +162,9 @@ function applyValues(values, source) {
 		if (Array.isArray(source[key])) values[key] = source[key].filter(value => typeof value === "string");
 	}
 	if (Number.isInteger(source.pcdnHost) && source.pcdnHost >= 0 && source.pcdnHost < PCDN_OPTIONS.length) values.pcdnHost = source.pcdnHost;
-	if (typeof source.garbSuitId === "string") values.garbSuitId = source.garbSuitId.trim();
+	if (typeof source.garbSkinId === "string") values.garbSkinId = source.garbSkinId.trim();
+	else if (typeof source.garbSuitId === "string") values.garbSkinId = source.garbSuitId.trim();
+	if (typeof source.garbLoadingId === "string") values.garbLoadingId = source.garbLoadingId.trim();
 }
 
 function currentValues() {
@@ -196,21 +218,37 @@ function renderPage(values) {
 		(label, index) => `            <option value="${index}"${values.pcdnHost === index ? " selected" : ""}>${index} ${escapeHtml(label)}</option>`,
 	).join("\n");
 	const pcdnRow = `        <div class="row"><span>CDN 主机名</span><select class="select" id="pcdnHost" aria-label="CDN 主机名">\n${optionsHtml}\n        </select></div>`;
-	let cachedGarbName = "未捕获";
+	let cachedSkinName = "未捕获";
+	let cachedLoadingName = "未捕获";
 	try {
 		const cachedRaw = $persistentStore.read(GARB_STORE_KEY);
 		if (cachedRaw) {
 			const cachedObj = JSON.parse(cachedRaw);
-			if (cachedObj && cachedObj.suitName) cachedGarbName = `${cachedObj.suitName}${cachedObj.suitId ? ` (${cachedObj.suitId})` : ""}`;
+			if (cachedObj && cachedObj.skin && cachedObj.skin.suitName) {
+				cachedSkinName = `${cachedObj.skin.suitName}${cachedObj.skin.suitId ? ` (${cachedObj.skin.suitId})` : ""}`;
+			} else if (cachedObj && cachedObj.suitName) {
+				cachedSkinName = `${cachedObj.suitName}${cachedObj.suitId ? ` (${cachedObj.suitId})` : ""}`;
+			}
+			if (cachedObj && cachedObj.loading && cachedObj.loading.suitName) {
+				cachedLoadingName = `${cachedObj.loading.suitName}${cachedObj.loading.suitId ? ` (${cachedObj.loading.suitId})` : ""}`;
+			}
 		}
 	} catch (_) {}
-	const garbPresetOptions = GARB_PRESETS.map(
-		([id, label]) => `            <option value="${escapeHtml(id)}"${values.garbSuitId === id ? " selected" : ""}>${escapeHtml(label)}</option>`,
+	const skinPresetOptions = GARB_SKIN_PRESETS.map(
+		([id, label]) => `            <option value="${escapeHtml(id)}"${values.garbSkinId === id ? " selected" : ""}>${escapeHtml(label)}</option>`,
+	).join("\n");
+	const loadingPresetOptions = GARB_LOADING_PRESETS.map(
+		([id, label]) => `            <option value="${escapeHtml(id)}"${values.garbLoadingId === id ? " selected" : ""}>${escapeHtml(label)}</option>`,
 	).join("\n");
 	const garbExtraRows = [
-		`        <div class="row"><span>推荐套装</span><select class="select" id="garbPreset" aria-label="推荐套装">\n${garbPresetOptions}\n        </select></div>`,
-		`        <div class="row"><span>装扮套装 ID</span><input class="select" id="garbSuitId" type="text" inputmode="numeric" placeholder="留空使用浏览捕获" value="${escapeHtml(values.garbSuitId || "")}" aria-label="装扮套装 ID"></div>`,
-		`        <div class="row"><span>当前已捕获</span><span style="color:var(--muted);font-size:13px">${escapeHtml(cachedGarbName)}</span></div>`,
+		`        <div class="subhead">皮肤</div>`,
+		`        <div class="row"><span>推荐皮肤</span><select class="select" id="garbSkinPreset" aria-label="推荐皮肤">\n${skinPresetOptions}\n        </select></div>`,
+		`        <div class="row"><span>皮肤套装 ID</span><input class="select" id="garbSkinId" type="text" inputmode="numeric" placeholder="留空使用浏览捕获" value="${escapeHtml(values.garbSkinId || "")}" aria-label="皮肤套装 ID"></div>`,
+		`        <div class="row"><span>当前皮肤缓存</span><span style="color:var(--muted);font-size:13px">${escapeHtml(cachedSkinName)}</span></div>`,
+		`        <div class="subhead">加载动画</div>`,
+		`        <div class="row"><span>推荐加载动画</span><select class="select" id="garbLoadingPreset" aria-label="推荐加载动画">\n${loadingPresetOptions}\n        </select></div>`,
+		`        <div class="row"><span>加载动画 ID</span><input class="select" id="garbLoadingId" type="text" inputmode="numeric" placeholder="留空跟随皮肤/捕获" value="${escapeHtml(values.garbLoadingId || "")}" aria-label="加载动画 ID"></div>`,
+		`        <div class="row"><span>当前动画缓存</span><span style="color:var(--muted);font-size:13px">${escapeHtml(cachedLoadingName)}</span></div>`,
 	].join("\n");
 	const bottomHtml = bottomCatalogItems().map(
 		item => `        <label class="check"><input type="checkbox" data-bottom="${escapeHtml(item.id)}"${values.bottomTabs.includes(item.id) ? " checked" : ""}${item.id === "我的Bottom" ? " disabled" : ""}><span>${escapeHtml(item.title)}</span></label>`,
@@ -423,9 +461,12 @@ ${groupsHtml}
     var mostVisitedLiveOnly=document.querySelector('input[data-key="followingMostVisitedLiveOnly"]');
     mostVisited.onchange=function(){if(mostVisited.checked)mostVisitedLiveOnly.checked=false};
     mostVisitedLiveOnly.onchange=function(){if(mostVisitedLiveOnly.checked)mostVisited.checked=false};
-    var garbPreset=document.getElementById("garbPreset");
-    var garbSuitInput=document.getElementById("garbSuitId");
-    if(garbPreset&&garbSuitInput){garbPreset.onchange=function(){garbSuitInput.value=garbPreset.value}}
+    var garbSkinPreset=document.getElementById("garbSkinPreset");
+    var garbSkinInput=document.getElementById("garbSkinId");
+    if(garbSkinPreset&&garbSkinInput){garbSkinPreset.onchange=function(){garbSkinInput.value=garbSkinPreset.value}}
+    var garbLoadingPreset=document.getElementById("garbLoadingPreset");
+    var garbLoadingInput=document.getElementById("garbLoadingId");
+    if(garbLoadingPreset&&garbLoadingInput){garbLoadingPreset.onchange=function(){garbLoadingInput.value=garbLoadingPreset.value}}
     document.getElementById("save").onclick=function(){
       var parts=[];
       document.querySelectorAll("input[data-key]").forEach(function(cb){parts.push(encodeURIComponent(cb.getAttribute("data-key"))+"="+(cb.checked?1:0))});
@@ -441,7 +482,8 @@ ${groupsHtml}
       var moreServices=[];document.querySelectorAll("input[data-more-service]").forEach(function(cb){if(cb.checked)moreServices.push(cb.getAttribute("data-more-service"))});
       parts.push("moreServices="+encodeURIComponent(JSON.stringify(moreServices)));
       parts.push("pcdnHost="+encodeURIComponent(document.getElementById("pcdnHost").value));
-      if(garbSuitInput)parts.push("garbSuitId="+encodeURIComponent(garbSuitInput.value.trim()));
+      if(garbSkinInput)parts.push("garbSkinId="+encodeURIComponent(garbSkinInput.value.trim()));
+      if(garbLoadingInput)parts.push("garbLoadingId="+encodeURIComponent(garbLoadingInput.value.trim()));
       fetch("/bilibiliEx/save?"+parts.join("&")+"&_t="+Date.now(),{method:"POST"}).then(function(r){return r.json()}).then(function(j){toast(j&&j.ok?"已保存":"保存失败")}).catch(function(){toast("保存失败")});
     };
     var armed=0;
@@ -472,7 +514,7 @@ function main() {
 		const incoming = {};
 		for (const [key, value] of url.searchParams) {
 			if (["mineServices", "moreServices", "homeTabs", "topMore", "bottomTabs"].includes(key)) incoming[key] = JSON.parse(value);
-			else if (key === "garbSuitId") incoming[key] = String(value || "").trim();
+			else if (key === "garbSkinId" || key === "garbLoadingId" || key === "garbSuitId") incoming[key] = String(value || "").trim();
 			else incoming[key] = Number(value);
 		}
 		applyValues(values, incoming);
