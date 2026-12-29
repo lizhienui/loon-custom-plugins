@@ -32,6 +32,7 @@ CDN主机名 = select,"0 阿里云 mirrorali","1 阿里云 mirroralib","2 阿里
 加载动画套装ID = input,"",tag=加载动画套装ID,desc=留空则跟随皮肤或浏览捕获；填写 item_id 可单独混搭加载动画
 
 [Rule]
+PROTOCOL,QUIC,REJECT
 DEST-PORT,4480,REJECT-NO-DROP
 DEST-PORT,4483,REJECT-NO-DROP
 DEST-PORT,9102,REJECT-NO-DROP
