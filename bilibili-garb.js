@@ -10,9 +10,11 @@
  */
 
 const STORE_KEY = "BiliBiliEx.GarbSkin";
+const SETTINGS_KEY = "BiliBiliEx.Settings";
 
 function parseBool(val, defaultVal) {
 	if (typeof val === "boolean") return val;
+	if (typeof val === "number") return val !== 0;
 	if (typeof val === "string") {
 		const lower = val.trim().toLowerCase();
 		if (lower === "true" || lower === "1") return true;
@@ -23,10 +25,15 @@ function parseBool(val, defaultVal) {
 
 function getArgs() {
 	const raw = typeof $argument === "object" && $argument !== null ? $argument : {};
+	let stored = {};
+	try {
+		const text = $persistentStore.read(SETTINGS_KEY);
+		if (text) stored = JSON.parse(text) || {};
+	} catch (_) {}
 	return {
-		enable: parseBool(raw["解锁个性装扮"], true),
-		autoCapture: parseBool(raw["浏览自动切换装扮"], true),
-		suitId: String(raw["装扮套装ID"] || "").trim(),
+		enable: "garbUnlock" in stored ? parseBool(stored.garbUnlock, true) : parseBool(raw["解锁个性装扮"], true),
+		autoCapture: "garbAutoCapture" in stored ? parseBool(stored.garbAutoCapture, true) : parseBool(raw["浏览自动切换装扮"], true),
+		suitId: "garbSuitId" in stored ? String(stored.garbSuitId || "").trim() : String(raw["装扮套装ID"] || "").trim(),
 	};
 }
 
@@ -106,7 +113,7 @@ function saveCachedGarb(garb) {
 }
 
 function fetchSuitById(suitId, cb) {
-	const url = `https://api.bilibili.com/x/garb/v2/mall/suit/detail?item_id=${encodeURIComponent(suitId)}`;
+	const url = `https://api.bilibili.com/x/garb/v2/mall/suit/detail?item_id=${encodeURIComponent(suitId)}&part=suit`;
 	$httpClient.get({ url }, (err, resp, data) => {
 		if (err || !data) return cb(null);
 		try {
