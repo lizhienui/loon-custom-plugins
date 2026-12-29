@@ -28,7 +28,8 @@ CDN优化 = switch,true,tag=CDN优化
 CDN主机名 = select,"0 阿里云 mirrorali","1 阿里云 mirroralib","2 阿里云 mirroralio1","3 阿里云 mirroraliov（海外）","4 腾讯云 mirrorcos","5 腾讯云 mirrorcosb","6 腾讯云 mirrorcoso1","7 腾讯云 mirrorcosov（海外）",type=string,tag=CDN主机名
 解锁个性装扮 = switch,true,tag=解锁个性装扮
 浏览自动切换装扮 = switch,true,tag=浏览自动切换装扮
-装扮套装ID = input,"",tag=装扮套装ID,desc=留空则使用装扮商城浏览捕获的套装；填写 item_id 则固定使用该套装
+装扮套装ID = input,"",tag=装扮套装ID,desc=留空则使用浏览捕获的皮肤；填写 item_id 则固定使用该皮肤
+加载动画套装ID = input,"",tag=加载动画套装ID,desc=留空则跟随皮肤或浏览捕获；填写 item_id 可单独混搭加载动画
 
 [Rule]
 DEST-PORT,4480,REJECT-NO-DROP
@@ -75,11 +76,11 @@ response if ${url} ~= /^https?:\/\/api\.live\.bili(bili\.com|api\.net)\/xlive\/a
 request if ${url} ~= /^https?:\/\/api\.live\.bili(bili\.com|api\.net)\/xlive\/app-room\/v2\/index\/getRoomPlayInfo(\?|$)/ then script("https://raw.githubusercontent.com/nekosayax/bilibiliEx/main/scripts/loon/request.js", {${直播强制最高画质}}) with tag="bilibili-live-quality-req"
 response if ${url} ~= /^https?:\/\/app\.bili(bili\.com|api\.(net|com))\/x\/v2\/feed\/index(\/story)?(\?|$)/ then script("https://raw.githubusercontent.com/nekosayax/bilibiliEx/main/scripts/loon/response.js", {${CDN优化}, ${CDN主机名}, ${过滤推荐页视频流}, ${过滤推荐页竖屏视频}}) with tag="bilibili-feed", requires_body=true
 request if ${url} ~= /^https?:\/\/(grpc|app)\.bili(bili\.com|api\.(net|com))\/bilibili\.app\.viewunite\.v1\.View\/ViewEndPage$/ then script("https://raw.githubusercontent.com/nekosayax/bilibiliEx/main/scripts/loon/request.js", {${隐藏播放结束页广告}}) with tag="bilibili-view-end-req"
-request if ${url} ~= /^https?:\/\/app\.bili(bili\.com|api\.(net|com))\/bilibiliEx\// then script("https://raw.githubusercontent.com/lizhienui/loon-custom-plugins/main/bilibili-settings.js", {${隐藏交互式弹幕}, ${隐藏关注页热门话题}, ${隐藏关注页最常访问}, ${关注页最常访问仅显示直播}, ${隐藏我的页创作中心}, ${隐藏我的页开通会员}, ${隐藏搜索页热搜}, ${隐藏搜索框热词}, ${隐藏搜索页搜索发现}, ${隐藏搜索结果页游戏推广}, ${隐藏搜索结果页相关搜索}, ${隐藏播放结束页广告}, ${过滤推荐页视频流}, ${过滤推荐页竖屏视频}, ${隐藏直播页顶部轮播图}, ${直播强制最高画质}, ${CDN优化}, ${CDN主机名}, ${解锁个性装扮}, ${浏览自动切换装扮}, ${装扮套装ID}}) with tag="bilibili-settings", timeout=30, requires_body=true
+request if ${url} ~= /^https?:\/\/app\.bili(bili\.com|api\.(net|com))\/bilibiliEx\// then script("https://raw.githubusercontent.com/lizhienui/loon-custom-plugins/main/bilibili-settings.js", {${隐藏交互式弹幕}, ${隐藏关注页热门话题}, ${隐藏关注页最常访问}, ${关注页最常访问仅显示直播}, ${隐藏我的页创作中心}, ${隐藏我的页开通会员}, ${隐藏搜索页热搜}, ${隐藏搜索框热词}, ${隐藏搜索页搜索发现}, ${隐藏搜索结果页游戏推广}, ${隐藏搜索结果页相关搜索}, ${隐藏播放结束页广告}, ${过滤推荐页视频流}, ${过滤推荐页竖屏视频}, ${隐藏直播页顶部轮播图}, ${直播强制最高画质}, ${CDN优化}, ${CDN主机名}, ${解锁个性装扮}, ${浏览自动切换装扮}, ${装扮套装ID}, ${加载动画套装ID}}) with tag="bilibili-settings", timeout=30, requires_body=true
 
 # 个性装扮本地解锁
-response if ${url} ~= /^https?:\/\/api\.bili(bili\.com|api\.net)\/x\/garb\/(v2\/mall\/suit\/detail|mall\/item\/suit\/v2)(\?|$)/ then script("https://raw.githubusercontent.com/lizhienui/loon-custom-plugins/main/bilibili-garb.js", {${解锁个性装扮}, ${浏览自动切换装扮}, ${装扮套装ID}}) with tag="bilibili-garb-capture", requires_body=true
-response if ${url} ~= /^https?:\/\/app\.bili(bili\.com|api\.(net|com))\/x\/resource\/show\/skin(\?|$)/ then script("https://raw.githubusercontent.com/lizhienui/loon-custom-plugins/main/bilibili-garb.js", {${解锁个性装扮}, ${浏览自动切换装扮}, ${装扮套装ID}}) with tag="bilibili-garb-skin", requires_body=true
+response if ${url} ~= /^https?:\/\/api\.bili(bili\.com|api\.net)\/x\/garb\/(v2\/mall\/suit\/detail|mall\/item\/suit\/v2)(\?|$)/ then script("https://raw.githubusercontent.com/lizhienui/loon-custom-plugins/main/bilibili-garb.js", {${解锁个性装扮}, ${浏览自动切换装扮}, ${装扮套装ID}, ${加载动画套装ID}}) with tag="bilibili-garb-capture", requires_body=true
+response if ${url} ~= /^https?:\/\/app\.bili(bili\.com|api\.(net|com))\/x\/resource\/show\/skin(\?|$)/ then script("https://raw.githubusercontent.com/lizhienui/loon-custom-plugins/main/bilibili-garb.js", {${解锁个性装扮}, ${浏览自动切换装扮}, ${装扮套装ID}, ${加载动画套装ID}}) with tag="bilibili-garb-skin", requires_body=true
 
 [MitM]
 hostname = manga.bilibili.com, api.live.bilibili.com, api.vc.bilibili.com, app.bilibili.com, app.biliapi.net, app.biliapi.com, api.bilibili.com, api.biliapi.net, grpc.biliapi.net, grpc.bilibili.com, api.live.biliapi.net
